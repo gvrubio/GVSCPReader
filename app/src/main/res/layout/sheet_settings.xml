@@ -8,14 +8,43 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="20dp">
 
+        <!-- Theme -->
         <TextView
-            style="@style/SheetLabel"
+            style="@style/SheetSection"
+            android:layout_marginTop="8dp"
             android:text="Theme" />
 
         <com.google.android.material.chip.ChipGroup
             android:id="@+id/themeChips"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:selectionRequired="true"
+            app:singleSelection="true" />
+
+        <!-- Rows for the custom theme's colours, added in code; shown when Custom is picked -->
+        <LinearLayout
+            android:id="@+id/customColors"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone" />
+
+        <com.google.android.material.divider.MaterialDivider style="@style/SheetDivider" />
+
+        <!-- Text -->
+        <TextView
+            style="@style/SheetSection"
+            android:text="Text" />
+
+        <TextView
+            style="@style/SheetLabel"
+            android:text="Font" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/fontChips"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             app:selectionRequired="true"
@@ -47,21 +76,12 @@
             android:valueFrom="1.2"
             android:valueTo="2.2" />
 
+        <com.google.android.material.divider.MaterialDivider style="@style/SheetDivider" />
+
+        <!-- Page -->
         <TextView
-            style="@style/SheetLabel"
-            android:text="Font" />
-
-        <com.google.android.material.chip.ChipGroup
-            android:id="@+id/fontChips"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:selectionRequired="true"
-            app:singleSelection="true" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swFullscreen"
-            style="@style/SheetSwitch"
-            android:text="Fullscreen (time &amp; battery in the bottom bar)" />
+            style="@style/SheetSection"
+            android:text="Page" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/swStrict"
@@ -79,9 +99,21 @@
             android:text="Auto-expand collapsibles (spoilers!)" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swVolume"
+            android:id="@+id/swAutoNext"
             style="@style/SheetSwitch"
-            android:text="Volume keys turn the page" />
+            android:text="Show 'Next' card at end of page" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swAds"
+            style="@style/SheetSwitch"
+            android:text="Block ads &amp; trackers" />
+
+        <com.google.android.material.divider.MaterialDivider style="@style/SheetDivider" />
+
+        <!-- Turning pages -->
+        <TextView
+            style="@style/SheetSection"
+            android:text="Turning pages" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/swTapPaging"
@@ -102,18 +134,30 @@
             android:valueTo="45" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swAutoNext"
+            android:id="@+id/swVolume"
             style="@style/SheetSwitch"
-            android:text="Show 'Next' card at end of page" />
+            android:text="Volume keys turn the page" />
+
+        <com.google.android.material.divider.MaterialDivider style="@style/SheetDivider" />
+
+        <!-- Screen -->
+        <TextView
+            style="@style/SheetSection"
+            android:text="Screen" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swFullscreen"
+            style="@style/SheetSwitch"
+            android:text="Fullscreen (time, battery &amp; progress bar)" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swStatusTop"
+            style="@style/SheetSwitch"
+            android:text="Show that bar at the top" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/swKeepOn"
             style="@style/SheetSwitch"
             android:text="Keep screen on while reading" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swAds"
-            style="@style/SheetSwitch"
-            android:text="Block ads &amp; trackers" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

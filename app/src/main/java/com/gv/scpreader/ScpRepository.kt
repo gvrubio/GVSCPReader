@@ -25,6 +25,9 @@ object ScpRepository {
         Series(n.toString(), "Series ${roman(n)}", if (n == 1) "scp-series" else "scp-series-$n")
     } + Series("j", "Joke", "joke-scps")
 
+    /** Foundation Sites and Areas. Kept out of [SERIES]: not numbered articles, not in "All" or random. */
+    val FACILITIES = Series("f", "Facilities", "secure-facilities-locations")
+
     private val mem = ConcurrentHashMap<String, List<Entry>>()
 
     fun urlFor(slug: String) = BASE + slug
@@ -60,7 +63,8 @@ object ScpRepository {
     suspend fun load(ctx: Context, s: Series, force: Boolean = false): List<Entry> =
         withContext(Dispatchers.IO) {
             if (!force) cached(ctx, s)?.let { return@withContext it }
-            val list = parse(fetch(urlFor(s.page)))
+            val html = fetch(urlFor(s.page))
+            val list = if (s == FACILITIES) parseFacilities(html) else parse(html)
             if (list.isNotEmpty()) {
                 mem[s.id] = list
                 // Write then rename: two loads of the same series (list screen + prefetch) can't mix lines.
@@ -128,13 +132,16 @@ object ScpRepository {
     private val TAG = Regex("<[^>]+>")
     private val ARTICLE_SLUG = Regex("""^scp-\d+$""")
 
-    internal fun parse(html: String): List<Entry> {
-        // Only look inside the article body so sidebar links don't leak in.
+    // Only look inside the article body so sidebar links don't leak in.
+    private fun pageBody(html: String): String {
         val start = html.indexOf("id=\"page-content\"").coerceAtLeast(0)
         val end = html.indexOf("id=\"page-info\"", start).let { if (it < 0) html.length else it }
-        val body = html.substring(start, end)
+        return html.substring(start, end)
+    }
+
+    internal fun parse(html: String): List<Entry> {
         val out = LinkedHashMap<String, Entry>()
-        for (m in LI.findAll(body)) {
+        for (m in LI.findAll(pageBody(html))) {
             val attrs = m.groupValues[1]
             val slug = HREF.find(attrs)?.groupValues?.get(1) ?: continue
             // Filter on the slug, not the label: some entries are styled "VNP-8050", "PPC-8068", etc.
@@ -142,6 +149,27 @@ object ScpRepository {
             val code = text(m.groupValues[2])
             val title = text(m.groupValues[3]).trimStart(' ', '-', '–', '—', ':').trim()
             if (slug !in out) out[slug] = Entry(slug, code, title, !attrs.contains("newpage"))
+        }
+        return out.values.toList()
+    }
+
+    private val FAC_CODE = Regex("""<span class="type">(.*?)</span></div>""", RegexOption.DOT_MATCHES_ALL)
+    private val FAC_NAME = Regex("""<h1[^>]*>(.*?)</h1>""", RegexOption.DOT_MATCHES_ALL)
+    private val FAC_LOCATION = Regex("""<strong>Location:</strong>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
+    private val FAC_LINK = Regex("""class="doc-link">\s*<p><a href="/([^"#?]+)"""")
+
+    /** Facility cards ("s-wrapper" blocks): code like SITE-19, name and location, dossier link. */
+    internal fun parseFacilities(html: String): List<Entry> {
+        val out = LinkedHashMap<String, Entry>()
+        for (block in pageBody(html).split("<div class=\"s-wrapper\">").drop(1)) {
+            val code = FAC_CODE.find(block)?.let { text(it.groupValues[1]).replace(" ", "").uppercase() } ?: continue
+            // Facilities without a dossier page can't be opened, so they stay out of the list.
+            val slug = FAC_LINK.find(block)?.groupValues?.get(1) ?: continue
+            val name = FAC_NAME.find(block)?.let { text(it.groupValues[1]) }.orEmpty()
+            val location = FAC_LOCATION.find(block)?.let { text(it.groupValues[1]) }.orEmpty()
+            val title = listOf(name.takeUnless { it.equals(code, ignoreCase = true) }, location)
+                .filterNot { it.isNullOrBlank() }.joinToString(" · ")
+            out.putIfAbsent(code, Entry(slug, code, title, true))
         }
         return out.values.toList()
     }

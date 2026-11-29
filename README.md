@@ -58,8 +58,10 @@ one build:
 - Read tracking: a page counts as read once you scroll past 90%. The app remembers
   where you stopped in each article and offers to resume there. On launch it reopens
   your last page.
-- Fullscreen mode (in the ⋮ menu or settings) hides the system bars. A slim strip on the
-  bottom bar then shows the time, battery level and how far you've read.
+- Fullscreen mode (in the ⋮ menu or settings) hides the system bars. A slim strip then
+  shows the time, battery level and how far you've read, at the bottom or the top.
+- Custom theme: pick your own background, text, link and heading colours with swatches,
+  a hex code, red/green/blue sliders or a lightness slider.
 - Tables keep readable columns and scroll sideways on their own. Everything else fits
   the screen width, so the page itself never scrolls sideways.
 - Text size zooms the whole article (text, spacing and boxes together), so page layouts

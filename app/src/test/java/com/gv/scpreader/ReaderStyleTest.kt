@@ -27,6 +27,19 @@ class ReaderStyleTest {
     }
 
     @Test
+    fun customPalette() {
+        val dark = ReaderStyle.custom(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF0000FF.toInt(), 0xFFFF0000.toInt())
+        assertEquals("#000000", dark.bg); assertEquals("#FFFFFF", dark.text)
+        assertEquals("#0000FF", dark.link); assertEquals("#FF0000", dark.accent)
+        assertEquals("#1E1E1E", dark.surfaceHi) // 12% of the way from black to white
+        assertTrue(dark.imageFilter != "none")
+        val light = ReaderStyle.custom(0xFFF5E6C8.toInt(), 0xFF222222.toInt(), 0xFF0000FF.toInt(), 0xFFAA0000.toInt())
+        assertEquals("none", light.imageFilter)
+        assertTrue(ReaderStyle.isLight(0xFFF5E6C8.toInt())); assertTrue(!ReaderStyle.isLight(0xFF121214.toInt()))
+        assertEquals(ReaderStyle.PALETTES.size, ReaderStyle.CUSTOM)
+    }
+
+    @Test
     fun objectClass() {
         assertEquals("Keter", ReaderStyle.objectClass(listOf("scp", "keter", "hostile"))?.first)
         assertEquals("Esoteric", ReaderStyle.objectClass(listOf("esoteric-class"))?.first)

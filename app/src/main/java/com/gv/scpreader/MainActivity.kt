@@ -24,14 +24,26 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import androidx.core.graphics.ColorUtils
+import com.google.android.material.slider.Slider
+import android.widget.TextView
+import androidx.core.widget.doAfterTextChanged
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.text.inSpans
+import androidx.core.view.MenuCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -236,6 +248,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupToolbar() {
         b.toolbar.inflateMenu(R.menu.main)
+        MenuCompat.setGroupDividerEnabled(b.toolbar.menu, true)
         b.toolbar.menu.findItem(R.id.action_donate).isVisible = BuildConfig.SHOW_DONATE
         b.toolbar.setOnClickListener {
             b.web.evaluateJavascript("window.scrollTo({top:0,behavior:'smooth'})", null)
@@ -252,7 +265,6 @@ class MainActivity : AppCompatActivity() {
                 R.id.action_history -> openList("history")
                 R.id.action_expand -> b.web.evaluateJavascript(ReaderStyle.expandAllJs(), null)
                 R.id.action_home -> open("main")
-                R.id.action_facilities -> open("secure-facilities-locations")
                 R.id.action_share -> share()
                 R.id.action_browser -> openExternal(Uri.parse(b.web.url ?: ScpRepository.BASE))
                 R.id.action_export -> exportLauncher.launch(
@@ -438,9 +450,13 @@ class MainActivity : AppCompatActivity() {
     private fun scrollToFraction(f: Float) =
         b.web.evaluateJavascript(ReaderStyle.scrollToFractionJs(f), null)
 
+    private var shownPct = -1
+
     private fun onScrolled(f: Float) {
         b.readProgress.progress = (f * 1000).toInt()
-        if (b.statusStrip.isVisible) b.readPct.text = "${(f * 100).toInt()}%"
+        // Runs every scroll frame: only touch the text when the number changes (new text = new layout pass).
+        val pct = (f * 100).toInt()
+        if (b.statusStrip.isVisible && pct != shownPct) { shownPct = pct; b.readPct.text = "$pct%" }
         val s = slug ?: return
         if (pageReady && !markedRead && f > 0.9f && b.web.scrollY > 0) {
             markedRead = true
@@ -572,6 +588,11 @@ class MainActivity : AppCompatActivity() {
             window.statusBarColor = bg
             window.navigationBarColor = surface
         }
+        // A light custom background needs dark status/navigation bar icons to stay visible.
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = ReaderStyle.isLight(bg)
+            isAppearanceLightNavigationBars = ReaderStyle.isLight(surface)
+        }
         updateBookmarkIcon()
     }
 
@@ -580,22 +601,67 @@ class MainActivity : AppCompatActivity() {
         val dialog = BottomSheetDialog(this)
         dialog.setContentView(sb.root)
 
-        ReaderStyle.PALETTES.forEachIndexed { i, pal ->
-            sb.themeChips.addView(Chip(this).apply {
+        fun customPalette() = ReaderStyle.custom(prefs.customBg, prefs.customText, prefs.customLink, prefs.customAccent)
+        fun styleChip(chip: Chip, pal: Palette) = chip.apply {
+            chipBackgroundColor = ColorStateList.valueOf(Color.parseColor(pal.surfaceHi))
+            setTextColor(Color.parseColor(pal.text))
+            chipStrokeColor = ColorStateList.valueOf(Color.parseColor(pal.accent))
+        }
+        val chips = (ReaderStyle.PALETTES + customPalette()).mapIndexed { i, pal ->
+            styleChip(Chip(this), pal).apply {
                 id = 1000 + i
                 text = pal.name
                 isCheckable = true
                 isChecked = prefs.theme == i
-                chipBackgroundColor = ColorStateList.valueOf(Color.parseColor(pal.surfaceHi))
-                setTextColor(Color.parseColor(pal.text))
-                chipStrokeColor = ColorStateList.valueOf(Color.parseColor(pal.accent))
                 chipStrokeWidth = if (isChecked) 4f else 0f
                 setOnCheckedChangeListener { c, checked ->
                     (c as Chip).chipStrokeWidth = if (checked) 4f else 0f
-                    if (checked) { prefs.theme = i; applySettings() }
+                    if (checked) {
+                        prefs.theme = i; applySettings()
+                        sb.customColors.isVisible = i == ReaderStyle.CUSTOM
+                    }
                 }
-            })
+            }.also(sb.themeChips::addView)
         }
+
+        // Custom theme: one row per colour; tapping opens the picker.
+        val customRows = listOf(
+            "Background" to prefs::customBg, "Text" to prefs::customText,
+            "Links" to prefs::customLink, "Headings & accents" to prefs::customAccent,
+        )
+        fun refreshCustomRows() {
+            sb.customColors.removeAllViews()
+            for ((label, prop) in customRows) {
+                val dp = resources.displayMetrics.density
+                val swatch = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(prop.get())
+                    setStroke((1 * dp).toInt(), Color.GRAY)
+                    setSize((26 * dp).toInt(), (26 * dp).toInt())
+                }
+                sb.customColors.addView(TextView(this).apply {
+                    text = "$label   ${ReaderStyle.hex(prop.get())}"
+                    setTextColor(getColor(R.color.text))
+                    textSize = 15f
+                    minHeight = (48 * dp).toInt()
+                    gravity = Gravity.CENTER_VERTICAL
+                    compoundDrawablePadding = (14 * dp).toInt()
+                    setCompoundDrawablesRelativeWithIntrinsicBounds(swatch, null, null, null)
+                    background = getDrawable(android.R.drawable.list_selector_background)
+                    setOnClickListener {
+                        pickColor(label, prop.get()) { c ->
+                            prop.set(c)
+                            prefs.theme = ReaderStyle.CUSTOM
+                            applySettings()
+                            styleChip(chips[ReaderStyle.CUSTOM], customPalette())
+                            refreshCustomRows()
+                        }
+                    }
+                })
+            }
+        }
+        refreshCustomRows()
+        sb.customColors.isVisible = prefs.theme == ReaderStyle.CUSTOM
         ReaderStyle.FONTS.forEachIndexed { i, (name, _) ->
             sb.fontChips.addView(Chip(this).apply {
                 id = 2000 + i
@@ -620,7 +686,9 @@ class MainActivity : AppCompatActivity() {
             sw.isChecked = get
             sw.setOnCheckedChangeListener { _, v -> set(v); applySettings() }
         }
-        bind(sb.swFullscreen, prefs.fullscreen) { prefs.fullscreen = it }
+        sb.swStatusTop.isEnabled = prefs.fullscreen
+        bind(sb.swFullscreen, prefs.fullscreen) { prefs.fullscreen = it; sb.swStatusTop.isEnabled = it }
+        bind(sb.swStatusTop, prefs.statusOnTop) { prefs.statusOnTop = it }
         bind(sb.swStrict, prefs.strictDark) { prefs.strictDark = it }
         bind(sb.swDimImages, prefs.dimImages) { prefs.dimImages = it }
         bind(sb.swExpand, prefs.autoExpand) { prefs.autoExpand = it; if (it) b.web.evaluateJavascript(ReaderStyle.expandAllJs(), null) }
@@ -644,6 +712,89 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    /**
+     * Colour picker: preset swatches, a hex field, red/green/blue sliders and a lightness slider,
+     * all kept in sync. Calls [onPick] with an opaque ARGB colour.
+     */
+    private fun pickColor(title: String, current: Int, onPick: (Int) -> Unit) {
+        val dp = resources.displayMetrics.density
+        val presets = listOf(
+            "#000000", "#0E0E10", "#121214", "#1B1B1F", "#2B2B2B", "#17130E", "#0B1A2A", "#0F1F14",
+            "#FFFFFF", "#E0E0E0", "#BDBDBD", "#9E9E9E", "#F5E6C8", "#E6C84A", "#FFB74D", "#E57368",
+            "#D23C3C", "#F06292", "#C58AF9", "#8AB4F8", "#5FB3E6", "#81C995", "#4FE07A", "#7DFF9E",
+        )
+        var chosen = current or (0xFF shl 24)
+        // Hue and saturation the lightness slider works from; kept when lightness reaches black or white.
+        val hsl = FloatArray(3)
+        val preview = View(this)
+        val hexField = EditText(this).apply { setSingleLine(); hint = "#RRGGBB" }
+        fun slider(to: Float) = Slider(this).apply { valueFrom = 0f; valueTo = to; stepSize = 1f; isTickVisible = false }
+        val labels = List(4) { TextView(this).apply { setTextColor(getColor(R.color.text_muted)) } }
+        val red = slider(255f); val green = slider(255f); val blue = slider(255f); val light = slider(100f)
+        var syncing = false
+
+        // Show colour [c] everywhere except the control it came from.
+        fun show(c: Int, from: Any?) {
+            chosen = (0xFF shl 24) or (c and 0xFFFFFF)
+            syncing = true
+            preview.setBackgroundColor(chosen)
+            if (from !== hexField) hexField.setText(ReaderStyle.hex(chosen))
+            if (from !== light) ColorUtils.colorToHSL(chosen, hsl)
+            red.value = (chosen shr 16 and 255).toFloat()
+            green.value = (chosen shr 8 and 255).toFloat()
+            blue.value = (chosen and 255).toFloat()
+            if (from !== light) light.value = Math.round(hsl[2] * 100).toFloat()
+            labels[0].text = "Red  ${red.value.toInt()}"
+            labels[1].text = "Green  ${green.value.toInt()}"
+            labels[2].text = "Blue  ${blue.value.toInt()}"
+            labels[3].text = "Lightness  ${light.value.toInt()}%"
+            syncing = false
+        }
+
+        hexField.doAfterTextChanged { t ->
+            if (syncing) return@doAfterTextChanged
+            val m = Regex("""^#?([0-9a-fA-F]{6})$""").find(t.toString().trim()) ?: return@doAfterTextChanged
+            show(m.groupValues[1].toInt(16), hexField)
+        }
+        for (s in listOf(red, green, blue)) s.addOnChangeListener { _, _, fromUser ->
+            if (fromUser && !syncing) show((red.value.toInt() shl 16) or (green.value.toInt() shl 8) or blue.value.toInt(), s)
+        }
+        light.addOnChangeListener { _, v, fromUser ->
+            if (fromUser && !syncing) show(ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1], v / 100f)), light)
+        }
+
+        val grid = GridLayout(this).apply { columnCount = 8 }
+        for (h in presets) {
+            val c = Color.parseColor(h)
+            grid.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; setColor(c); setStroke((1 * dp).toInt(), Color.GRAY)
+                }
+                contentDescription = h
+                setOnClickListener { show(c, null) }
+            }, GridLayout.LayoutParams().apply {
+                width = (32 * dp).toInt(); height = (32 * dp).toInt()
+                setMargins((3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt())
+            })
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20 * dp).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(preview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (44 * dp).toInt()))
+            addView(grid)
+            addView(hexField)
+            listOf(red, green, blue, light).forEachIndexed { i, s -> addView(labels[i]); addView(s) }
+        }
+        show(chosen, null)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(android.R.string.ok) { _, _ -> onPick(chosen) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     /** Hides the system status/navigation bars and shows our own time + battery strip instead. */
     private fun applyFullscreen() {
         val on = prefs.fullscreen
@@ -655,10 +806,15 @@ class MainActivity : AppCompatActivity() {
             c.show(WindowInsetsCompat.Type.systemBars())
         }
         b.statusStrip.isVisible = on
+        // The time/battery/progress bar sits above the toolbar or just above the bottom buttons.
+        val column = b.statusStrip.parent as ViewGroup
+        column.removeView(b.statusStrip)
+        column.addView(b.statusStrip, if (prefs.statusOnTop) 0 else column.indexOfChild(b.bottomBar))
         b.toolbar.menu.findItem(R.id.action_fullscreen)?.isChecked = on
         if (on) {
             updateClock()
-            b.readPct.text = if (pageReady) "${(b.web.scrollFraction() * 100).toInt()}%" else ""
+            shownPct = if (pageReady) (b.web.scrollFraction() * 100).toInt() else -1
+            b.readPct.text = if (shownPct >= 0) "$shownPct%" else ""
         }
     }
 

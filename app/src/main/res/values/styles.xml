@@ -7,6 +7,19 @@
         <item name="android:textAppearance">@style/TextAppearance.Material3.LabelLarge</item>
         <item name="android:textColor">@color/text_muted</item>
     </style>
+    <style name="SheetSection">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.Material3.TitleSmall</item>
+        <item name="android:textColor">@color/accent_soft</item>
+    </style>
+    <style name="SheetDivider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:layout_marginBottom">12dp</item>
+    </style>
     <style name="SheetSwitch">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

@@ -37,7 +37,10 @@ class ListActivity : AppCompatActivity() {
         val title: String,
         val sub: String? = null,
         val isJump: Boolean = false,
-    )
+    ) {
+        /** Lowercased once, so filtering thousands of rows per keystroke stays cheap. */
+        val search = (code + " " + title).lowercase()
+    }
 
     private lateinit var b: ActivityListBinding
     private lateinit var prefs: Prefs
@@ -49,7 +52,7 @@ class ListActivity : AppCompatActivity() {
 
     private val tabs: List<Pair<String, String>> by lazy {
         listOf(TAB_BOOKMARKS to "★ Bookmarks", TAB_HISTORY to "History", TAB_ALL to "All") +
-            ScpRepository.SERIES.map { it.id to it.label }
+            (ScpRepository.SERIES + ScpRepository.FACILITIES).map { it.id to it.label }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -135,7 +138,7 @@ class ListActivity : AppCompatActivity() {
             TAB_HISTORY -> showRows(prefs.history().map { refRow(it) }, "Nothing read yet")
             else -> {
                 val series = if (tab == TAB_ALL) ScpRepository.SERIES
-                else listOfNotNull(ScpRepository.SERIES.firstOrNull { it.id == tab })
+                else listOfNotNull((ScpRepository.SERIES + ScpRepository.FACILITIES).firstOrNull { it.id == tab })
                 b.swipe.isRefreshing = true
                 loadJob = lifecycleScope.launch {
                     try {
@@ -175,7 +178,7 @@ class ListActivity : AppCompatActivity() {
         var rows = source
         if (prefs.hideRead && tab != TAB_HISTORY) rows = rows.filter { it.slug !in read }
         if (q.isNotEmpty()) {
-            rows = rows.filter { it.code.lowercase().contains(q) || it.title.lowercase().contains(q) }
+            rows = rows.filter { q in it.search }
             ScpRepository.slugFromInput(q)?.let { jump ->
                 if (rows.none { it.slug == jump }) {
                     val e = ScpRepository.find(this, jump)

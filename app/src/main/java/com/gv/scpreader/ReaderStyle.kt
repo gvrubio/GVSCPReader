@@ -38,9 +38,36 @@ object ReaderStyle {
         "Mono" to "'Droid Sans Mono', 'Cutive Mono', monospace",
     )
 
-    fun palette(p: Prefs) = PALETTES.getOrElse(p.theme) { PALETTES[0] }
+    /** Theme index of the user's own colours (right after the built-in palettes). */
+    val CUSTOM = PALETTES.size
 
-    fun css(p: Prefs) = css(p.theme, p.font, p.lineHeight, p.dimImages, p.strictDark, p.textZoom)
+    fun palette(p: Prefs) =
+        if (p.theme == CUSTOM) custom(p.customBg, p.customText, p.customLink, p.customAccent)
+        else PALETTES.getOrElse(p.theme) { PALETTES[0] }
+
+    /** A palette from four picked colours; the in-between shades are mixed from background and text. */
+    fun custom(bg: Int, text: Int, link: Int, accent: Int): Palette {
+        fun mix(f: Float) = hex(blend(bg, text, f))
+        return Palette("Custom", hex(bg), mix(.06f), mix(.12f), hex(text), mix(.55f), hex(link), hex(accent), mix(.18f),
+            if (isLight(bg)) "none" else "brightness(.82) contrast(1.05)")
+    }
+
+    fun hex(c: Int) = "#%06X".format(c and 0xFFFFFF)
+
+    /** Perceived brightness above half: dark icons/text belong on it. */
+    fun isLight(c: Int) = (0.299 * (c shr 16 and 255) + 0.587 * (c shr 8 and 255) + 0.114 * (c and 255)) / 255 > 0.5
+
+    private fun blend(a: Int, b: Int, f: Float): Int {
+        fun ch(shift: Int) = ((a shr shift and 255) * (1 - f) + (b shr shift and 255) * f).toInt() shl shift
+        return (0xFF shl 24) or ch(16) or ch(8) or ch(0)
+    }
+
+    fun css(p: Prefs) = css(palette(p), p.font, p.lineHeight, p.dimImages, p.strictDark, p.textZoom)
+
+    fun css(
+        theme: Int, fontIndex: Int, lineHeight: Float, dimImages: Boolean, strictDark: Boolean,
+        zoomPercent: Int = 100,
+    ) = css(PALETTES.getOrElse(theme) { PALETTES[0] }, fontIndex, lineHeight, dimImages, strictDark, zoomPercent)
 
     /**
      * [zoomPercent] scales the article like page zoom (text, spacing and boxes together).
@@ -48,10 +75,9 @@ object ReaderStyle {
      * boxes (e.g. the SCP classification headers) end up with overlapping text.
      */
     fun css(
-        theme: Int, fontIndex: Int, lineHeight: Float, dimImages: Boolean, strictDark: Boolean,
+        c: Palette, fontIndex: Int, lineHeight: Float, dimImages: Boolean, strictDark: Boolean,
         zoomPercent: Int = 100,
     ): String {
-        val c = PALETTES.getOrElse(theme) { PALETTES[0] }
         val font = FONTS.getOrElse(fontIndex) { FONTS[0] }.second
         val lh = "%.2f".format(java.util.Locale.US, lineHeight)
         val img = if (dimImages) "filter:${c.imageFilter}!important;" else ""
@@ -209,7 +235,8 @@ object ReaderStyle {
           function apply(){
             var s = document.getElementById('gv-reader-css');
             if (!s) { s = document.createElement('style'); s.id = 'gv-reader-css'; }
-            s.textContent = css;
+            // Same text again would still make the browser re-parse it and restyle the whole page.
+            if (s.textContent !== css) s.textContent = css;
             // Re-append so we stay last in the cascade, after the page's own theme CSS.
             var parent = document.body || document.head || document.documentElement;
             if (parent && (s.parentNode !== parent || s.nextSibling)) parent.appendChild(s);

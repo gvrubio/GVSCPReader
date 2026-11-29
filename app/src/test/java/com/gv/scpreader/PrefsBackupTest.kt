@@ -38,6 +38,7 @@ private class FakePrefs : SharedPreferences {
 class PrefsBackupTest {
     private fun phoneLike(): Prefs = Prefs(FakePrefs()).apply {
         theme = 3; textZoom = 140; lineHeight = 1.8f; fullscreen = true; tapZone = 30
+        customBg = 0xFFF5E6C8.toInt()
         toggleBookmark("scp-173", "SCP-173 — The Sculpture")
         toggleBookmark("scp-7004", "SCP-7004 — Insane, Wailing, Feral.")
         addHistory("scp-049", "SCP-049"); addHistory("scp-7008", "SCP-7008")
@@ -61,6 +62,7 @@ class PrefsBackupTest {
         // Settings keep their exact types (int vs float vs boolean).
         assertEquals(3, fresh.theme); assertEquals(140, fresh.textZoom)
         assertEquals(1.8f, fresh.lineHeight, 0.0001f); assertTrue(fresh.fullscreen); assertEquals(30, fresh.tapZone)
+        assertEquals(0xFFF5E6C8.toInt(), fresh.customBg)
     }
 
     @Test

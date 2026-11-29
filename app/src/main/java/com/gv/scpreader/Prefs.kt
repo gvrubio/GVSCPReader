@@ -29,6 +29,19 @@ class Prefs internal constructor(private val sp: SharedPreferences) {
     var font: Int
         get() = sp.getInt("font", 0)
         set(v) = sp.edit().putInt("font", v).apply()
+    // Custom theme colours (ARGB), used when [theme] is [ReaderStyle.CUSTOM]. Defaults match "Dim".
+    var customBg: Int
+        get() = sp.getInt("customBg", 0xFF121214.toInt())
+        set(v) = sp.edit().putInt("customBg", v).apply()
+    var customText: Int
+        get() = sp.getInt("customText", 0xFFD4D4D4.toInt())
+        set(v) = sp.edit().putInt("customText", v).apply()
+    var customLink: Int
+        get() = sp.getInt("customLink", 0xFF8AB4F8.toInt())
+        set(v) = sp.edit().putInt("customLink", v).apply()
+    var customAccent: Int
+        get() = sp.getInt("customAccent", 0xFFE57368.toInt())
+        set(v) = sp.edit().putInt("customAccent", v).apply()
     var strictDark: Boolean
         get() = sp.getBoolean("strictDark", true)
         set(v) = sp.edit().putBoolean("strictDark", v).apply()
@@ -60,6 +73,10 @@ class Prefs internal constructor(private val sp: SharedPreferences) {
     var fullscreen: Boolean
         get() = sp.getBoolean("fullscreen", false)
         set(v) = sp.edit().putBoolean("fullscreen", v).apply()
+    /** Fullscreen time/battery/progress bar above the toolbar instead of above the bottom buttons. */
+    var statusOnTop: Boolean
+        get() = sp.getBoolean("statusOnTop", false)
+        set(v) = sp.edit().putBoolean("statusOnTop", v).apply()
     var hideRead: Boolean
         get() = sp.getBoolean("hideRead", false)
         set(v) = sp.edit().putBoolean("hideRead", v).apply()
@@ -214,10 +231,11 @@ class Prefs internal constructor(private val sp: SharedPreferences) {
         /** Settings restored from a backup, with their stored type. Progress keys are merged separately. */
         val SETTING_TYPES = mapOf(
             "theme" to "int", "textZoom" to "int", "font" to "int", "tapZone" to "int",
+            "customBg" to "int", "customText" to "int", "customLink" to "int", "customAccent" to "int",
             "lineHeight" to "float",
             "strictDark" to "bool", "dimImages" to "bool", "autoExpand" to "bool", "volumeKeys" to "bool",
             "tapPaging" to "bool", "nextCard" to "bool", "keepScreenOn" to "bool", "blockAds" to "bool",
-            "hideRead" to "bool", "fullscreen" to "bool",
+            "hideRead" to "bool", "fullscreen" to "bool", "statusOnTop" to "bool",
         )
     }
 }
