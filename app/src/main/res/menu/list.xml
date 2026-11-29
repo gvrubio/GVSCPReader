@@ -6,6 +6,7 @@
         app:actionViewClass="androidx.appcompat.widget.SearchView"
         app:showAsAction="always|collapseActionView" />
     <item android:id="@+id/action_hide_read" android:checkable="true" android:title="@string/hide_read" />
+    <item android:id="@+id/action_progress_pct" android:checkable="true" android:title="@string/progress_pct" />
     <item android:id="@+id/action_refresh" android:title="@string/refresh" />
     <item android:id="@+id/action_clear" android:title="@string/clear" />
 </menu>

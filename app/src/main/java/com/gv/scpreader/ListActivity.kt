@@ -12,7 +12,9 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import android.widget.Toast
 import com.google.android.material.chip.Chip
+import com.google.android.material.snackbar.Snackbar
 import com.gv.scpreader.databinding.ActivityListBinding
 import com.gv.scpreader.databinding.ItemEntryBinding
 import kotlinx.coroutines.Job
@@ -73,9 +75,13 @@ class ListActivity : AppCompatActivity() {
         b.swipe.setColorSchemeColors(getColor(R.color.accent_soft))
         b.swipe.setProgressBackgroundColorSchemeColor(getColor(R.color.surface))
         b.swipe.setOnRefreshListener { load(force = true) }
+        b.btnLatestRead.setOnClickListener {
+            adapter.lastReadIndex()?.let { (b.recycler.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(it, 0) }
+        }
 
         tabs.forEachIndexed { i, (id, label) ->
             b.chips.addView(Chip(this).apply {
+                tag = label
                 this.id = 3000 + i
                 text = label
                 isCheckable = true
@@ -83,6 +89,7 @@ class ListActivity : AppCompatActivity() {
                 setOnCheckedChangeListener { _, checked ->
                     if (checked && tab != id) { tab = id; load() }
                 }
+                setOnLongClickListener { tabMenu(it, id, label); true }
             })
         }
         b.chips.post {
@@ -94,13 +101,14 @@ class ListActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        adapter.refreshMarks() // read/bookmark marks may have changed
+        refilter() // read/bookmark marks, tab progress and "Latest read" may have changed
     }
 
     private fun setupMenu() {
         b.toolbar.inflateMenu(R.menu.list)
         val menu = b.toolbar.menu
         menu.findItem(R.id.action_hide_read).isChecked = prefs.hideRead
+        menu.findItem(R.id.action_progress_pct).isChecked = prefs.progressAsPercent
         val searchItem = menu.findItem(R.id.action_search)
         val sv = searchItem.actionView as SearchView
         sv.queryHint = getString(R.string.search_hint)
@@ -120,6 +128,11 @@ class ListActivity : AppCompatActivity() {
                 R.id.action_hide_read -> {
                     item.isChecked = !item.isChecked
                     prefs.hideRead = item.isChecked
+                    refilter()
+                }
+                R.id.action_progress_pct -> {
+                    item.isChecked = !item.isChecked
+                    prefs.progressAsPercent = item.isChecked
                     refilter()
                 }
                 R.id.action_refresh -> load(force = true)
@@ -187,6 +200,9 @@ class ListActivity : AppCompatActivity() {
             }
         }
         adapter.submit(rows)
+        updateChipProgress()
+        // Lists run in number order, so the last read row is the highest number read.
+        b.btnLatestRead.isVisible = tab != TAB_BOOKMARKS && tab != TAB_HISTORY && adapter.lastReadIndex() != null
         b.empty.text = emptyMessage
         b.empty.isVisible = rows.isEmpty() && !b.swipe.isRefreshing
 
@@ -197,6 +213,69 @@ class ListActivity : AppCompatActivity() {
             val done = source.count { it.slug in read }
             val pct = if (source.isEmpty()) 0.0 else done * 100.0 / source.size
             b.stats.text = "${source.size} articles  ·  $done read (%.1f%%)".format(pct)
+        }
+    }
+
+    /** Adds "read/total" (or a percentage) to every series tab whose list is already downloaded. */
+    private fun updateChipProgress() {
+        val read = prefs.readSet()
+        fun progress(series: List<Series>): Pair<Int, Int>? {
+            var done = 0; var total = 0
+            for (s in series) {
+                val list = ScpRepository.cached(this, s) ?: return null
+                for (e in list) if (e.exists) { total++; if (e.slug in read) done++ }
+            }
+            return done to total
+        }
+        tabs.forEachIndexed { i, (id, _) ->
+            val chip = b.chips.getChildAt(i) as? Chip ?: return@forEachIndexed
+            val p = when (id) {
+                TAB_BOOKMARKS, TAB_HISTORY -> null
+                TAB_ALL -> progress(ScpRepository.SERIES)
+                else -> (ScpRepository.SERIES + ScpRepository.FACILITIES).firstOrNull { it.id == id }?.let { progress(listOf(it)) }
+            }
+            val text = if (p == null || p.second == 0) chip.tag as String else "${chip.tag}  ·  ${progressText(p.first, p.second)}"
+            if (chip.text.toString() != text) chip.text = text
+        }
+    }
+
+    private fun progressText(done: Int, total: Int): String {
+        if (!prefs.progressAsPercent) return "$done/$total"
+        val pct = done * 100.0 / total
+        return when {
+            done == 0 -> "0%"
+            pct < 1 -> "<1%" // one read article shouldn't look like none
+            else -> "${pct.toInt()}%"
+        }
+    }
+
+    /** Long-press on a tab: mark every article in that series read or unread, with undo. */
+    private fun tabMenu(anchor: android.view.View, id: String, label: String) {
+        val series = when (id) {
+            TAB_BOOKMARKS, TAB_HISTORY -> return
+            TAB_ALL -> ScpRepository.SERIES
+            else -> listOfNotNull((ScpRepository.SERIES + ScpRepository.FACILITIES).firstOrNull { it.id == id })
+        }
+        val lists = series.map { ScpRepository.cached(this, it) }
+        if (lists.any { it == null }) {
+            Toast.makeText(this, "Open $label first so its list is downloaded", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val slugs = lists.flatMap { it!! }.filter { it.exists }.map { it.slug }
+        PopupMenu(this, anchor).apply {
+            menu.add(0, 1, 0, "Mark all read")
+            menu.add(0, 2, 1, "Mark all unread")
+            setOnMenuItemClickListener { item ->
+                val before = prefs.readSet().toSet()
+                val read = item.itemId == 1
+                prefs.setRead(slugs, read)
+                refilter()
+                Snackbar.make(b.root, "$label: ${slugs.size} marked ${if (read) "read" else "unread"}", 8000)
+                    .setAction("Undo") { prefs.restoreRead(before); refilter() }
+                    .show()
+                true
+            }
+            show()
         }
     }
 
@@ -237,6 +316,8 @@ class ListActivity : AppCompatActivity() {
             rows = newRows
             refreshMarks()
         }
+
+        fun lastReadIndex() = rows.indexOfLast { it.slug in read }.takeIf { it >= 0 }
 
         fun refreshMarks() {
             bookmarked = prefs.bookmarks().map { it.slug }.toSet()

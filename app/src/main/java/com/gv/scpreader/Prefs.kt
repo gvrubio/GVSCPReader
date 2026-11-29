@@ -77,6 +77,10 @@ class Prefs internal constructor(private val sp: SharedPreferences) {
     var statusOnTop: Boolean
         get() = sp.getBoolean("statusOnTop", false)
         set(v) = sp.edit().putBoolean("statusOnTop", v).apply()
+    /** SCP list tabs show read progress as a percentage instead of "read/total". */
+    var progressAsPercent: Boolean
+        get() = sp.getBoolean("progressAsPercent", false)
+        set(v) = sp.edit().putBoolean("progressAsPercent", v).apply()
     var hideRead: Boolean
         get() = sp.getBoolean("hideRead", false)
         set(v) = sp.edit().putBoolean("hideRead", v).apply()
@@ -88,11 +92,17 @@ class Prefs internal constructor(private val sp: SharedPreferences) {
     // ---- Read tracking ----
     fun isRead(slug: String) = slug in readSet()
     fun readSet(): Set<String> = sp.getStringSet("read", emptySet())!!
-    fun setRead(slug: String, read: Boolean) {
+    fun setRead(slug: String, read: Boolean) = setRead(listOf(slug), read)
+
+    /** Marks many pages at once (one write). */
+    fun setRead(slugs: Collection<String>, read: Boolean) {
         val s = readSet().toMutableSet()
-        if (read) s.add(slug) else s.remove(slug)
+        if (read) s.addAll(slugs) else s.removeAll(slugs.toSet())
         sp.edit().putStringSet("read", s).apply()
     }
+
+    /** Replaces the whole read set, e.g. to undo a bulk change. */
+    fun restoreRead(slugs: Set<String>) = sp.edit().putStringSet("read", slugs).apply()
 
     // ---- Bookmarks ----
     fun bookmarks(): List<PageRef> = loadRefs("bookmarks")
@@ -236,6 +246,7 @@ class Prefs internal constructor(private val sp: SharedPreferences) {
             "strictDark" to "bool", "dimImages" to "bool", "autoExpand" to "bool", "volumeKeys" to "bool",
             "tapPaging" to "bool", "nextCard" to "bool", "keepScreenOn" to "bool", "blockAds" to "bool",
             "hideRead" to "bool", "fullscreen" to "bool", "statusOnTop" to "bool",
+            "progressAsPercent" to "bool",
         )
     }
 }

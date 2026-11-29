@@ -102,6 +102,18 @@ class PrefsBackupTest {
         assertEquals(299, r.history) // 300 cap: one of the 300 is pushed out by the device's own entry
     }
 
+    @Test
+    fun bulkReadAndUndo() {
+        val p = Prefs(FakePrefs()).apply { setRead("scp-001", true) }
+        val before = p.readSet().toSet()
+        p.setRead(listOf("scp-002", "scp-003"), true)
+        assertEquals(setOf("scp-001", "scp-002", "scp-003"), p.readSet())
+        p.setRead(listOf("scp-001", "scp-002"), false)
+        assertEquals(setOf("scp-003"), p.readSet())
+        p.restoreRead(before)
+        assertEquals(setOf("scp-001"), p.readSet())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsOtherFiles() {
         Prefs(FakePrefs()).importJson("""{"app":"something.else","values":{}}""")

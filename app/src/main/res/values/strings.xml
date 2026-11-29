@@ -16,6 +16,8 @@
     <string name="expand_all">Expand all collapsibles</string>
     <string name="search_hint">Number or title…</string>
     <string name="hide_read">Hide read</string>
+    <string name="progress_pct">Show progress as %</string>
+    <string name="latest_read">Latest read</string>
     <string name="refresh">Refresh list</string>
     <string name="clear">Clear</string>
     <string name="fullscreen">Fullscreen</string>

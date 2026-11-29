@@ -110,6 +110,10 @@ object ReaderStyle {
             html body #page-content .gv-fixed-design{
               zoom:${"%.4f".format(java.util.Locale.US, 100.0 / zoomPercent)}}
             html body #page-content .gv-fixed-design .gv-fixed-design{zoom:1}
+            /* Wikidot's tab styles say zoom:inherit (an old IE hack); with our text zoom each tab layer
+               would multiply it again (SCP-6196: 1.4 x 1.4 x 1.4). Tabs take the article's zoom once. */
+            html body #page-content .yui-navset,
+            html body #page-content .yui-navset *:not(.anom-bar-container):not(.baseHeading):not(.gv-fixed-design){zoom:1!important}
             html body #page-content .anom-bar-container,html body #page-content .anom-bar-container *,
             html body #page-content .baseHeading,html body #page-content .baseHeading *{
               overflow-wrap:normal!important;word-break:normal!important}

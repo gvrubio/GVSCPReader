@@ -279,6 +279,8 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
+        // Lets chrome://inspect attach to the reader in debug builds.
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         val w = b.web
         w.settings.apply {
             javaScriptEnabled = true
