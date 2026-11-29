@@ -61,7 +61,8 @@ object ReaderStyle {
         val strict = if (!strictDark) "" else """
             #page-content *:not(a):not(img){color:${c.text}!important;background-color:transparent!important;
               border-color:${c.border}!important;text-shadow:none!important;box-shadow:none!important}
-            #page-content [style*="background-image"]{background-image:none!important}
+            /* Background pictures behind text go (often white paper); empty boxes keep theirs, they're icons. */
+            #page-content [style*="background-image"]:not(:empty){background-image:none!important}
         """
         return """
             html,body{background:${c.bg}!important;color:${c.text}!important}
@@ -175,8 +176,8 @@ object ReaderStyle {
     /**
      * Runs at document start (before the page paints) in every frame, so there's no white flash.
      * Exposes window.__gvApply(css) to restyle live when settings change.
+     * [tapZonePercent] is the width of each page-turn tap area; 0 disables tap paging.
      */
-    /** [tapZonePercent] is the width of each page-turn tap area; 0 disables tap paging. */
     fun documentStartJs(css: String, tapZonePercent: Int = 0) = """
         (function(){
           var css = ${JSONObject.quote(css)};
@@ -214,42 +215,46 @@ object ReaderStyle {
             if (parent && (s.parentNode !== parent || s.nextSibling)) parent.appendChild(s);
           }
           window.__gvApply = function(c){ css = c; apply(); };
-          // Boxes with a fixed pixel height overflow onto what's below once text is bigger or the
-          // column narrower. Let those grow (never below their original height).
+          // Fixes for designed pages at other text sizes and widths. One read pass over the article,
+          // then all the writes, so the page is laid out once instead of once per element.
           window.__gvRelax = function(){
             var pc = document.getElementById('page-content'); if (!pc) return;
-            var grow = [];
-            [].forEach.call(pc.querySelectorAll('div,p,span,section,blockquote'), function(e){
-              if (e.closest('.anom-bar-container, .gv-table-scroll')) return;
-              if (e.scrollHeight <= e.clientHeight + 4 || e.clientHeight === 0) return;
-              if (getComputedStyle(e).overflowY !== 'visible') return;
-              grow.push([e, e.getBoundingClientRect().height]);
+            // Undo the last run first, so a box grown at a bigger text size doesn't stay that tall.
+            [].forEach.call(pc.querySelectorAll('[data-gv-grown]'), function(e){
+              e.style.removeProperty('min-height'); e.style.removeProperty('height'); e.removeAttribute('data-gv-grown');
             });
-            grow.forEach(function(g){
-              g[0].style.setProperty('min-height', g[1] + 'px', 'important');
-              g[0].style.setProperty('height', 'auto', 'important');
-            });
-            // Small blocks that pin text with absolute positioning are designed graphics (title cards,
-            // warning screens); they only work at their natural size, like the classification header.
+            var grow = [], fixed = [], spaced = [];
             [].forEach.call(pc.querySelectorAll('*'), function(e){
-              var pos = getComputedStyle(e).position;
-              if ((pos !== 'absolute' && pos !== 'fixed') || !e.textContent.trim()) return;
-              var box = e.offsetParent;
-              if (!box || box === pc || !pc.contains(box) || box.tagName !== 'DIV') return;
-              if (box.closest('.anom-bar-container, .baseHeading, .gv-fixed-design')) return;
-              if (box.textContent.length < 600) box.classList.add('gv-fixed-design');
-            });
-            // Text with a near-zero line height only works on one line: once it wraps, every line
-            // is drawn at the same height (e.g. SCP-7016's "CONFIDENTIAL"). Give those normal spacing.
-            [].forEach.call(pc.querySelectorAll('*'), function(e){
-              var cs = getComputedStyle(e), lh = parseFloat(cs.lineHeight);
-              if (!(lh < parseFloat(cs.fontSize) * 0.5)) return;
-              var r = document.createRange(); r.selectNodeContents(e);
-              var q = r.getClientRects();
-              for (var i = 1; i < q.length; i++) {
-                if (q[i].width > 1 && q[i].left < q[i - 1].left) { e.style.setProperty('line-height', 'normal', 'important'); return; }
+              var cs = getComputedStyle(e);
+              // Boxes with a fixed pixel height overflow onto what's below once text is bigger or the
+              // column narrower. Let those grow (never below their own height).
+              if (/^(DIV|P|SPAN|SECTION|BLOCKQUOTE)$/.test(e.tagName) && e.clientHeight > 0 &&
+                  e.scrollHeight > e.clientHeight + 4 && cs.overflowY === 'visible' &&
+                  !e.closest('.anom-bar-container, .gv-table-scroll')) grow.push([e, cs.height]);
+              // Small blocks that pin text with absolute positioning are designed graphics (title cards,
+              // warning screens); they only work at their natural size, like the classification header.
+              if ((cs.position === 'absolute' || cs.position === 'fixed') && e.textContent.trim()) {
+                var box = e.offsetParent;
+                if (box && box !== pc && pc.contains(box) && box.tagName === 'DIV' && box.textContent.length < 600 &&
+                    !box.closest('.anom-bar-container, .baseHeading, .gv-fixed-design')) fixed.push(box);
+              }
+              // Text with a near-zero line height only works on one line: once it wraps, every line
+              // is drawn at the same height (e.g. SCP-7016's "CONFIDENTIAL"). Give those normal spacing.
+              if (parseFloat(cs.lineHeight) < parseFloat(cs.fontSize) * 0.5) {
+                var r = document.createRange(); r.selectNodeContents(e);
+                var q = r.getClientRects();
+                for (var i = 1; i < q.length; i++) {
+                  if (q[i].width > 1 && q[i].left < q[i - 1].left) { spaced.push(e); break; }
+                }
               }
             });
+            grow.forEach(function(g){
+              g[0].setAttribute('data-gv-grown', '');
+              g[0].style.setProperty('min-height', g[1], 'important');
+              g[0].style.setProperty('height', 'auto', 'important');
+            });
+            fixed.forEach(function(box){ box.classList.add('gv-fixed-design'); });
+            spaced.forEach(function(e){ e.style.setProperty('line-height', 'normal', 'important'); });
           };
           apply();
           function upgradeMedia(){ $UPGRADE_MEDIA_JS }

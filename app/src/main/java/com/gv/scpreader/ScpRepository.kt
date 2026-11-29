@@ -63,10 +63,13 @@ object ScpRepository {
             val list = parse(fetch(urlFor(s.page)))
             if (list.isNotEmpty()) {
                 mem[s.id] = list
-                cacheFile(ctx, s).writeText(list.joinToString("\n") {
+                // Write then rename: two loads of the same series (list screen + prefetch) can't mix lines.
+                val tmp = File.createTempFile("series_${s.id}", ".tmp", ctx.filesDir)
+                tmp.writeText(list.joinToString("\n") {
                     listOf(it.slug, it.code, it.title.replace('\t', ' '), if (it.exists) "1" else "0")
                         .joinToString("\t")
                 })
+                if (!tmp.renameTo(cacheFile(ctx, s))) tmp.delete()
             }
             list
         }
@@ -110,7 +113,7 @@ object ScpRepository {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 20_000
         c.readTimeout = 30_000
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) SCPNightReader/1.0")
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) SCPNightReader/${BuildConfig.VERSION_NAME}")
         try {
             if (c.responseCode !in 200..299) throw java.io.IOException("HTTP ${c.responseCode}")
             return c.inputStream.bufferedReader().use { it.readText() }

@@ -47,7 +47,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.gv.scpreader.databinding.ActivityMainBinding
 import com.gv.scpreader.databinding.SheetSettingsBinding
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.ByteArrayInputStream
@@ -61,7 +63,6 @@ class MainActivity : AppCompatActivity() {
             "scp-wiki.wikidot.com", "scpwiki.com", "www.scpwiki.com", "scp-wiki.net", "www.scp-wiki.net",
         )
 
-        /** Page slug for a wiki URL ("scp-173", "forum/t-123", ...), or null if it's not the wiki. */
         /**
          * The article a wiki path belongs to. Wikidot appends parameters to page paths
          * ("scp-7004/offset/1" when paging through an article's sections), which must not
@@ -69,6 +70,7 @@ class MainActivity : AppCompatActivity() {
          */
         fun articleSlug(path: String) = if (path.startsWith("scp-")) path.substringBefore('/') else path
 
+        /** Page slug for a wiki URL ("scp-173", "forum/t-123", ...), or null if it's not the wiki. */
         fun slugFromUrl(url: String?): String? {
             val u = Uri.parse(url ?: return null)
             if (u.host?.lowercase() !in WIKI_HOSTS) return null
@@ -223,7 +225,8 @@ class MainActivity : AppCompatActivity() {
     private fun prefetchIndexes() = lifecycleScope.launch {
         var fetched = false
         for (s in ScpRepository.SERIES) {
-            if (ScpRepository.cached(this@MainActivity, s) != null) continue
+            // Reading the cache on IO also warms the in-memory copy that UI-thread lookups use.
+            if (withContext(Dispatchers.IO) { ScpRepository.cached(this@MainActivity, s) } != null) continue
             runCatching { ScpRepository.load(this@MainActivity, s) }.onSuccess { fetched = true }
         }
         if (fetched && pageReady) updateNav()
@@ -249,6 +252,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.action_history -> openList("history")
                 R.id.action_expand -> b.web.evaluateJavascript(ReaderStyle.expandAllJs(), null)
                 R.id.action_home -> open("main")
+                R.id.action_facilities -> open("secure-facilities-locations")
                 R.id.action_share -> share()
                 R.id.action_browser -> openExternal(Uri.parse(b.web.url ?: ScpRepository.BASE))
                 R.id.action_export -> exportLauncher.launch(
@@ -404,6 +408,13 @@ class MainActivity : AppCompatActivity() {
         updateNav()
         updateBookmarkIcon()
         handleScrollRestore(s)
+        // A page that fits on one screen never scrolls, so the scroll rule can't mark it read.
+        b.web.postDelayed({
+            if (s == slug && !markedRead && b.web.contentHeight > 0 && !b.web.canScrollVertically(1) && b.web.scrollY == 0) {
+                markedRead = true
+                prefs.setRead(s, true)
+            }
+        }, 1500)
     }
 
     private fun handleScrollRestore(s: String) {
@@ -492,6 +503,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tapZone() = if (prefs.tapPaging) prefs.tapZone else 0
+
+    private val applyLater = Runnable { applySettings() }
+
+    /** For sliders: restyle the page right away; do the full, heavier apply once dragging pauses. */
+    private fun applySettingsSoon() {
+        b.web.evaluateJavascript(
+            "window.__gvApply && window.__gvApply(${JSONObject.quote(ReaderStyle.css(prefs))});" +
+                "window.__gvTapZone = ${tapZone()}", null,
+        )
+        b.root.removeCallbacks(applyLater)
+        b.root.postDelayed(applyLater, 300)
+    }
 
     private val hideTapZones = Runnable {
         b.tapZoneLeft.isVisible = false
@@ -589,9 +612,9 @@ class MainActivity : AppCompatActivity() {
         sb.lineSlider.value = (Math.round(prefs.lineHeight * 10) / 10f).coerceIn(1.2f, 2.2f)
         sizeLabel(); lineLabel()
         sb.sizeSlider.addOnChangeListener { _, v, _ ->
-            prefs.textZoom = v.toInt(); sizeLabel(); applySettings()
+            prefs.textZoom = v.toInt(); sizeLabel(); applySettingsSoon()
         }
-        sb.lineSlider.addOnChangeListener { _, v, _ -> prefs.lineHeight = v; lineLabel(); applySettings() }
+        sb.lineSlider.addOnChangeListener { _, v, _ -> prefs.lineHeight = v; lineLabel(); applySettingsSoon() }
 
         fun bind(sw: com.google.android.material.materialswitch.MaterialSwitch, get: Boolean, set: (Boolean) -> Unit) {
             sw.isChecked = get
@@ -607,7 +630,7 @@ class MainActivity : AppCompatActivity() {
         sb.tapZoneSlider.isEnabled = prefs.tapPaging
         zoneLabel()
         sb.tapZoneSlider.addOnChangeListener { _, v, _ ->
-            prefs.tapZone = v.toInt(); zoneLabel(); applySettings(); previewTapZones()
+            prefs.tapZone = v.toInt(); zoneLabel(); applySettingsSoon(); previewTapZones()
         }
         bind(sb.swTapPaging, prefs.tapPaging) {
             prefs.tapPaging = it

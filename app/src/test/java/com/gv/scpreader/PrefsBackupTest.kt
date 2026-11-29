@@ -82,6 +82,24 @@ class PrefsBackupTest {
         assertEquals(0, again.bookmarks); assertEquals(0, again.read); assertEquals(0, again.history)
     }
 
+    @Test
+    fun ignoresWrongTypesAndUnknownKeys() {
+        val p = Prefs(FakePrefs())
+        p.importJson("""{"app":"com.gv.scpreader","values":{
+            "theme":{"t":"string","v":"dark"}, "textZoom":{"t":"bool","v":true},
+            "fullscreen":{"t":"bool","v":true}, "evil":{"t":"string","v":"x"}, "junk":42}}""")
+        assertEquals(0, p.theme); assertEquals(105, p.textZoom) // defaults, no crash
+        assertTrue(p.fullscreen)
+    }
+
+    @Test
+    fun historyCountIsRightAtTheCap() {
+        val old = Prefs(FakePrefs()).apply { (1..300).forEach { addHistory("scp-$it", "x") } }
+        val device = Prefs(FakePrefs()).apply { addHistory("scp-999", "x") }
+        val r = device.importJson(old.exportJson())
+        assertEquals(299, r.history) // 300 cap: one of the 300 is pushed out by the device's own entry
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsOtherFiles() {
         Prefs(FakePrefs()).importJson("""{"app":"something.else","values":{}}""")

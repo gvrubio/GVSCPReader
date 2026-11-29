@@ -11,8 +11,9 @@ class ReaderWebView @JvmOverloads constructor(context: Context, attrs: Attribute
     var onScrollFraction: ((Float) -> Unit)? = null
 
     fun scrollFraction(): Float {
-        val range = contentHeight * resources.displayMetrics.density - height
-        return if (range <= 1f) 1f else (scrollY / range).coerceIn(0f, 1f)
+        // Scroll range in view pixels, so pinch-zoom is accounted for.
+        val range = computeVerticalScrollRange() - computeVerticalScrollExtent()
+        return if (range <= 1) 1f else (scrollY.toFloat() / range).coerceIn(0f, 1f)
     }
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {

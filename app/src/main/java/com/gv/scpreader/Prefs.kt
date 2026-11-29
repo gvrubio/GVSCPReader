@@ -155,19 +155,17 @@ class Prefs internal constructor(private val sp: SharedPreferences) {
 
         val beforeBookmarks = bookmarks().map { it.slug }.toSet()
         val beforeRead = readSet()
-        val beforeHistory = history().size
+        val beforeHistory = history().map { it.slug }.toSet()
 
         val e = sp.edit()
         for (k in values.keys()) {
-            if (k in MERGED_KEYS) continue
-            val o = values.getJSONObject(k)
+            val o = values.optJSONObject(k) ?: continue
+            // Only known settings with the type this build reads; anything else would crash on read.
+            if (SETTING_TYPES[k] != o.optString("t")) continue
             when (o.getString("t")) {
                 "bool" -> e.putBoolean(k, o.getBoolean("v"))
                 "int" -> e.putInt(k, o.getInt("v"))
-                "long" -> e.putLong(k, o.getLong("v"))
                 "float" -> e.putFloat(k, o.getDouble("v").toFloat())
-                "string" -> e.putString(k, o.getString("v"))
-                "set" -> o.getJSONArray("v").let { a -> e.putStringSet(k, (0 until a.length()).map(a::getString).toSet()) }
             }
         }
         values.optJSONObject("read")?.optJSONArray("v")?.let { a ->
@@ -193,7 +191,7 @@ class Prefs internal constructor(private val sp: SharedPreferences) {
         return ImportResult(
             bookmarks = bookmarks().count { it.slug !in beforeBookmarks },
             read = (readSet() - beforeRead).size,
-            history = history().size - beforeHistory,
+            history = history().count { it.slug !in beforeHistory },
         )
     }
 
@@ -213,7 +211,13 @@ class Prefs internal constructor(private val sp: SharedPreferences) {
 
     private companion object {
         const val BACKUP_APP = "com.gv.scpreader"
-        /** Progress values combined with what's on the device instead of overwritten. */
-        val MERGED_KEYS = setOf("read", "bookmarks", "history", "scroll", "lastSlug")
+        /** Settings restored from a backup, with their stored type. Progress keys are merged separately. */
+        val SETTING_TYPES = mapOf(
+            "theme" to "int", "textZoom" to "int", "font" to "int", "tapZone" to "int",
+            "lineHeight" to "float",
+            "strictDark" to "bool", "dimImages" to "bool", "autoExpand" to "bool", "volumeKeys" to "bool",
+            "tapPaging" to "bool", "nextCard" to "bool", "keepScreenOn" to "bool", "blockAds" to "bool",
+            "hideRead" to "bool", "fullscreen" to "bool",
+        )
     }
 }
