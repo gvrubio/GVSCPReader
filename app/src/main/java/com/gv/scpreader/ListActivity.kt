@@ -75,9 +75,7 @@ class ListActivity : AppCompatActivity() {
         b.swipe.setColorSchemeColors(getColor(R.color.accent_soft))
         b.swipe.setProgressBackgroundColorSchemeColor(getColor(R.color.surface))
         b.swipe.setOnRefreshListener { load(force = true) }
-        b.btnLatestRead.setOnClickListener {
-            adapter.lastReadIndex()?.let { (b.recycler.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(it, 0) }
-        }
+        b.btnLatestRead.setOnClickListener { adapter.lastReadIndex()?.let(::scrollTo) }
 
         tabs.forEachIndexed { i, (id, label) ->
             b.chips.addView(Chip(this).apply {
@@ -201,7 +199,6 @@ class ListActivity : AppCompatActivity() {
         }
         adapter.submit(rows)
         updateChipProgress()
-        // Lists run in number order, so the last read row is the highest number read.
         b.btnLatestRead.isVisible = tab != TAB_BOOKMARKS && tab != TAB_HISTORY && adapter.lastReadIndex() != null
         b.empty.text = emptyMessage
         b.empty.isVisible = rows.isEmpty() && !b.swipe.isRefreshing
@@ -279,6 +276,9 @@ class ListActivity : AppCompatActivity() {
         }
     }
 
+    private fun scrollTo(i: Int) =
+        (b.recycler.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(i, 0)
+
     private fun openRow(r: Row) {
         startActivity(Intent(this, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_SLUG, r.slug)
@@ -292,9 +292,11 @@ class ListActivity : AppCompatActivity() {
         PopupMenu(this, anchor).apply {
             menu.add(0, 1, 0, if (read) "Mark unread" else "Mark read")
             menu.add(0, 2, 1, if (starred) "Remove bookmark" else "Bookmark")
+            if (read || prefs.scrolls().has(r.slug)) menu.add(0, 3, 2, "Reset progress")
             setOnMenuItemClickListener {
                 when (it.itemId) {
                     1 -> prefs.setRead(r.slug, !read)
+                    3 -> { prefs.setRead(r.slug, false); prefs.saveScroll(r.slug, 0f) } // under 2% clears it
                     2 -> {
                         prefs.toggleBookmark(r.slug, "${r.code} — ${r.title}")
                         if (tab == TAB_BOOKMARKS) { load(); return@setOnMenuItemClickListener true }
@@ -311,17 +313,20 @@ class ListActivity : AppCompatActivity() {
         private var rows: List<Row> = emptyList()
         private var bookmarked: Set<String> = emptySet()
         private var read: Set<String> = emptySet()
+        private var scrolls = org.json.JSONObject()
 
         fun submit(newRows: List<Row>) {
             rows = newRows
             refreshMarks()
         }
 
-        fun lastReadIndex() = rows.indexOfLast { it.slug in read }.takeIf { it >= 0 }
+        /** Lists run in number order, so this is the highest-numbered row read or part read. */
+        fun lastReadIndex() = rows.indexOfLast { it.slug in read || scrolls.has(it.slug) }.takeIf { it >= 0 }
 
         fun refreshMarks() {
             bookmarked = prefs.bookmarks().map { it.slug }.toSet()
             read = prefs.readSet()
+            scrolls = prefs.scrolls()
             notifyDataSetChanged()
         }
 
@@ -340,6 +345,9 @@ class ListActivity : AppCompatActivity() {
             h.v.sub.isVisible = r.isJump || r.sub != null
             h.v.check.isVisible = r.slug in read
             h.v.star.isVisible = r.slug in bookmarked
+            val pct = if (r.slug in read) 0 else (scrolls.optDouble(r.slug, 0.0) * 100).toInt().coerceAtLeast(if (scrolls.has(r.slug)) 1 else 0)
+            h.v.pct.isVisible = pct > 0
+            h.v.pct.text = "$pct%"
             h.v.root.alpha = if (r.slug in read && tab != TAB_HISTORY) 0.6f else 1f
             h.v.root.setOnClickListener { openRow(r) }
             h.v.root.setOnLongClickListener { rowMenu(it, r); true }

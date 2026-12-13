@@ -126,10 +126,10 @@ class Prefs internal constructor(private val sp: SharedPreferences) {
     fun clearHistory() = sp.edit().remove("history").apply()
 
     // ---- Scroll positions (fraction 0..1 per page) ----
-    fun scrollFor(slug: String): Float =
-        JSONObject(sp.getString("scroll", "{}")!!).optDouble(slug, 0.0).toFloat()
+    fun scrolls() = JSONObject(sp.getString("scroll", "{}")!!)
+    fun scrollFor(slug: String): Float = scrolls().optDouble(slug, 0.0).toFloat()
     fun saveScroll(slug: String, fraction: Float) {
-        val o = JSONObject(sp.getString("scroll", "{}")!!)
+        val o = scrolls()
         if (fraction < 0.02f || fraction > 0.97f) o.remove(slug) else o.put(slug, fraction.toDouble())
         // Keep it bounded: drop arbitrary old keys once it grows large.
         while (o.length() > 400) o.remove(o.keys().next())

@@ -87,9 +87,10 @@ one build:
 - Tabs for Bookmarks, History, All, Series I–X, Joke and **Facilities** (the Foundation's
   Sites and Areas, opening each dossier).
 - Each tab shows your progress, as read/total or as a percentage (⋮ → "Show progress as %").
-- **Latest read** jumps to the highest-numbered article you've read in that tab.
+- Articles you left part way through show how far you got (e.g. 42%).
+- **Latest read** jumps to the highest-numbered article you've read or started in that tab.
 - Search by number, title or (for facilities) location. Hide read articles.
-- Long-press an entry to mark it read or bookmark it; long-press a tab to mark the whole
+- Long-press an entry to mark it read, reset its progress or bookmark it; long-press a tab to mark the whole
   series read or unread (with undo).
 
 ### Progress and settings
