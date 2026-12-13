@@ -104,24 +104,32 @@ object ReaderStyle {
               float:none!important;background:${c.bg}!important;border:0!important;box-shadow:none!important;
               position:static!important}
             #main-content{padding:14px 18px 40px!important}
-            #main-content>*{zoom:${zoomPercent / 100.0}}
+            /* --gv-norm (set by script) evens out themes' different base text sizes between articles. */
+            #main-content>*{zoom:calc(${zoomPercent / 100.0} * var(--gv-norm, 1))}
             /* Classification headers (anom-bar, baseHeading) are fixed designs: keep their natural size and wrapping. */
             html body #page-content .anom-bar-container,html body #page-content .baseHeading,
-            html body #page-content .gv-fixed-design{
-              zoom:${"%.4f".format(java.util.Locale.US, 100.0 / zoomPercent)}}
+            html body #page-content .acs-extra,html body #page-content .gv-fixed-design{
+              zoom:calc(1 / (${zoomPercent / 100.0} * var(--gv-norm, 1)))}
             html body #page-content .gv-fixed-design .gv-fixed-design{zoom:1}
             /* Wikidot's tab styles say zoom:inherit (an old IE hack); with our text zoom each tab layer
                would multiply it again (SCP-6196: 1.4 x 1.4 x 1.4). Tabs take the article's zoom once. */
             html body #page-content .yui-navset,
-            html body #page-content .yui-navset *:not(.anom-bar-container):not(.baseHeading):not(.gv-fixed-design){zoom:1!important}
+            html body #page-content .yui-navset *:not(.anom-bar-container):not(.baseHeading):not(.acs-extra):not(.gv-fixed-design){zoom:1!important}
+            html body #page-content .yui-navset .yui-nav li,html body #page-content .yui-navset .yui-nav li *{white-space:normal!important}
             html body #page-content .anom-bar-container,html body #page-content .anom-bar-container *,
-            html body #page-content .baseHeading,html body #page-content .baseHeading *{
+            html body #page-content .baseHeading,html body #page-content .baseHeading *,
+            html body #page-content .gv-fixed-design,html body #page-content .gv-fixed-design *{
               overflow-wrap:normal!important;word-break:normal!important}
+            /* The header's extra rows (assigned site, MTF...) are one clipped line each; let long values wrap. */
+            html body #page-content .acs-extra *{white-space:normal!important}
+            html body #page-content .acs-extra>*{overflow:visible!important;height:auto!important}
             html,body{overflow-x:hidden!important}
             #extra-div-1,#extra-div-2,#extra-div-3,#extra-div-4,#extra-div-5,#extra-div-6,
             #container-wrap::before,#container-wrap::after,#content-wrap::before,#content-wrap::after,
             #main-content::before,#main-content::after,#container::before,#container::after{display:none!important}
-            #page-content *:not(table):not(thead):not(tbody):not(tr):not(td):not(th){max-width:100%!important;box-sizing:border-box}
+            #page-content *:not(table):not(thead):not(tbody):not(tr):not(td):not(th){max-width:100%!important}
+            /* Designed cards keep the author's box sizing, or their fixed-width parts no longer fit. */
+            #page-content *:not(table):not(thead):not(tbody):not(tr):not(td):not(th):not(.gv-fixed-design *){box-sizing:border-box}
             .page-tags a[href*="/tag/_"]{display:none!important}
             $strict
             #page-title{color:${c.accent}!important;font-family:$font!important;font-size:1.65em!important;
@@ -162,12 +170,20 @@ object ReaderStyle {
             $pc .yui-navset .yui-content{background:transparent!important;border-color:${c.border}!important}
             $pc .footnotes-footer,$pc .footnote-footer{color:${c.muted}!important}
             .page-tags{margin-top:2em!important;border-top:1px solid ${c.border};padding-top:1em}
-            .page-tags span a,.page-tags a{display:inline-block;padding:2px 9px;margin:3px 2px;border:1px solid ${c.border};
-              border-radius:12px;color:${c.muted}!important;font-size:.78em;text-decoration:none!important;background:${c.surface}}
+            /* Tags: themes give them fixed sizes and coloured arrow shapes; keep them small chips in our colours. */
+            html body #main-content .page-tags span a,html body #main-content .page-tags a{display:inline-block!important;
+              padding:2px 9px!important;margin:3px 2px!important;border:1px solid ${c.border}!important;border-radius:12px!important;
+              color:${c.muted}!important;font-size:11px!important;line-height:1.5!important;text-decoration:none!important;
+              background:${c.surface}!important;box-shadow:none!important;clip-path:none!important;height:auto!important;width:auto!important}
+            html body #main-content .page-tags a::before,html body #main-content .page-tags a::after{display:none!important}
+            html body #main-content .page-tags a[href*="/tag/_"]{display:none!important}
             .footer-wikiwalk-nav{text-align:center;color:${c.muted}!important;margin:1.5em 0}
             .footer-wikiwalk-nav a{color:${c.link}!important}
             .odialog-container,.owindow{background:${c.surface}!important;color:${c.text}!important}
             ::selection{background:${c.accent};color:${c.bg}}
+            /* Content-warning covers (e.g. SCP-7038's adult warning) float over the whole article until
+               "Continue"; force dark must not make them see-through. */
+            html body #page-content .modal-wrapper .unfolded{background:${c.bg}!important}
             $pc .gv-redact{background:#000!important;color:#000!important;border-radius:2px;cursor:pointer}
             $pc .gv-redact.gv-shown{background:${c.surfaceHi}!important;color:${c.accent}!important}
             html body #main-content #gv-next{display:block;margin:2.5em 0 1em;padding:16px 18px;border:1px solid ${c.border}!important;
@@ -236,7 +252,17 @@ object ReaderStyle {
               window.scrollBy({top: dir * window.innerHeight * 0.88, behavior: 'smooth'});
             });
           }
+          // Themes set different base text sizes (SCP-7038 ~11.7px, SCP-173 15.2px). Scale the article so
+          // body text always starts from the default theme's 15.2px; kept within 0.75x..1.5x.
+          function normalize(){
+            var pc = document.getElementById('page-content'); if (!pc) return;
+            var base = parseFloat(getComputedStyle(pc).fontSize); if (!base) return;
+            var n = Math.min(1.5, Math.max(0.75, 15.2 / base)).toFixed(3);
+            if (document.documentElement.style.getPropertyValue('--gv-norm') !== n)
+              document.documentElement.style.setProperty('--gv-norm', n);
+          }
           function apply(){
+            normalize();
             var s = document.getElementById('gv-reader-css');
             if (!s) { s = document.createElement('style'); s.id = 'gv-reader-css'; }
             // Same text again would still make the browser re-parse it and restyle the whole page.
@@ -248,15 +274,73 @@ object ReaderStyle {
           window.__gvApply = function(c){ css = c; apply(); };
           // Fixes for designed pages at other text sizes and widths. One read pass over the article,
           // then all the writes, so the page is laid out once instead of once per element.
+          // True if some word of 4+ letters inside [el] is broken across two lines (not at a hyphen).
+          function splitWord(el){
+            var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, seen = 0, r = document.createRange();
+            while ((n = w.nextNode()) && seen < 300) {
+              var re = /[^\s\-\u2010-\u2014\/]{4,}/g, m; // breaking at a hyphen or slash is normal
+              while ((m = re.exec(n.data)) && seen++ < 300) {
+                r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+                var q = r.getClientRects();
+                if (q.length > 1 && q[1].top > q[0].top + 1) return true;
+              }
+            }
+            return false;
+          }
+          // Same check for labels drawn by CSS (::before/::after content, e.g. SCP-7006's module cards),
+          // measuring the longest word with the label's own font against the line it sits on.
+          var measure = document.createElement('canvas').getContext('2d');
+          function pseudoSplit(el){
+            var all = el.querySelectorAll('*');
+            for (var i = 0; i < all.length && i < 200; i++) {
+              for (var k = 0; k < 2; k++) {
+                var ps = getComputedStyle(all[i], k ? '::after' : '::before'), c = ps.content;
+                if (!c || c.charAt(0) !== '"') continue;
+                var word = c.slice(1, -1).split(/\s+/).sort(function(a, b){ return b.length - a.length; })[0];
+                if (!word || word.length < 4) continue;
+                measure.font = ps.fontWeight + ' ' + ps.fontSize + ' ' + ps.fontFamily;
+                var line = all[i];
+                while (line.parentElement && getComputedStyle(line).display === 'inline') line = line.parentElement;
+                if (measure.measureText(word).width * (all[i].currentCSSZoom || 1) > line.getBoundingClientRect().width + 1) return true;
+              }
+            }
+            return false;
+          }
           window.__gvRelax = function(){
             var pc = document.getElementById('page-content'); if (!pc) return;
             // Undo the last run first, so a box grown at a bigger text size doesn't stay that tall.
             [].forEach.call(pc.querySelectorAll('[data-gv-grown]'), function(e){
               e.style.removeProperty('min-height'); e.style.removeProperty('height'); e.removeAttribute('data-gv-grown');
             });
-            var grow = [], fixed = [], spaced = [];
+            [].forEach.call(pc.querySelectorAll('[data-gv-fit]'), function(e){
+              e.style.removeProperty('zoom'); e.removeAttribute('data-gv-fit');
+            });
+            var grow = [], fixed = [], spaced = [], narrow = [], wrap = [];
             [].forEach.call(pc.querySelectorAll('*'), function(e){
               var cs = getComputedStyle(e);
+              // Side-by-side columns in a row that may not wrap get too thin for their words at bigger text
+              // (SCP-7006's two lists broke letter by letter). If a word in a column is actually split
+              // across lines, let the row wrap so the columns stack.
+              if (/flex$/.test(cs.display) && cs.flexDirection === 'row' && cs.flexWrap === 'nowrap' &&
+                  e.children.length > 1 && !e.closest('.anom-bar-container, .baseHeading, .acs-extra, .gv-fixed-design, .yui-nav') &&
+                  splitWord(e)) wrap.push(e);
+              // A short designed card (cells in a flex/grid box, e.g. SCP-7006's item header) whose words
+              // split at this size only works at its natural size, like the classification headers.
+              else if (/(flex|grid)$/.test(cs.display) && e.textContent.length < 150 &&
+                  !e.closest('.anom-bar-container, .baseHeading, .acs-extra, .gv-fixed-design, .yui-nav, .footnote-footer, .footnotes-footer') &&
+                  (splitWord(e) || pseudoSplit(e))) fixed.push(e);
+              // Same for a small framed button-like box (SCP-7006's "Proceed"): short text, a border or
+              // background picture, and its word split.
+              else if (cs.display === 'block' && e.textContent.trim().length < 40 &&
+                  (parseFloat(cs.borderLeftWidth) > 0 || cs.backgroundImage !== 'none') &&
+                  !e.closest('.anom-bar-container, .baseHeading, .acs-extra, .gv-fixed-design, .yui-nav, .footnote-footer, .footnotes-footer') &&
+                  splitWord(e)) fixed.push(e);
+              // A box as wide as its column plus side margins sticks out past the screen (SCP-7030's
+              // chat bubbles: width 570px + 40px margin). Take the margins off its maximum width.
+              var m = parseFloat(cs.marginLeft) + parseFloat(cs.marginRight);
+              if (m > 0 && cs.display === 'block' && e.parentElement &&
+                  e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1 &&
+                  !e.closest('.gv-table-scroll, .anom-bar-container, .baseHeading, .acs-extra, .gv-fixed-design')) narrow.push([e, m]);
               // Boxes with a fixed pixel height overflow onto what's below once text is bigger or the
               // column narrower. Let those grow (never below their own height).
               if (/^(DIV|P|SPAN|SECTION|BLOCKQUOTE)$/.test(e.tagName) && e.clientHeight > 0 &&
@@ -286,6 +370,23 @@ object ReaderStyle {
             });
             fixed.forEach(function(box){ box.classList.add('gv-fixed-design'); });
             spaced.forEach(function(e){ e.style.setProperty('line-height', 'normal', 'important'); });
+            wrap.forEach(function(e){
+              e.style.setProperty('flex-wrap', 'wrap', 'important');
+              // Stacked columns take the whole row instead of keeping their old share of it.
+              [].forEach.call(e.children, function(c){
+                c.style.setProperty('flex', '1 1 100%', 'important');
+                c.style.setProperty('width', 'auto', 'important');
+              });
+            });
+            narrow.forEach(function(n){ n[0].style.setProperty('max-width', 'calc(100% - ' + n[1] + 'px)', 'important'); });
+            // A designed card still wider than the screen at natural size (SCP-7006's three module cards)
+            // is shrunk just enough to fit, instead of being cut off at the edge.
+            var fit = [];
+            [].forEach.call(pc.querySelectorAll('.gv-fixed-design'), function(e){
+              if (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1)
+                fit.push([e, parseFloat(getComputedStyle(e).zoom) * e.clientWidth / e.scrollWidth]);
+            });
+            fit.forEach(function(f){ f[0].setAttribute('data-gv-fit', ''); f[0].style.setProperty('zoom', f[1].toFixed(4), 'important'); });
           };
           apply();
           function upgradeMedia(){ $UPGRADE_MEDIA_JS }
@@ -309,10 +410,16 @@ object ReaderStyle {
         (function(){
           $UPGRADE_MEDIA_JS
           var pc = document.getElementById('page-content');
+          // Black box with its own light text colour is meant to be read (e.g. a dark chat bubble), not a redaction.
+          function lightText(c){
+            var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || '');
+            return !!m && (0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3]) > 128;
+          }
           if (pc) {
             pc.querySelectorAll('span[style],div[style]').forEach(function(e){
               var st = (e.getAttribute('style')||'').replace(/\s/g,'').toLowerCase();
-              if (/background(-color)?:(black|#000\b|#000000|rgb\(0,0,0\))/.test(st) && e.textContent.trim().length) {
+              if (/background(-color)?:(black|#000\b|#000000|rgb\(0,0,0\))/.test(st) && e.textContent.trim().length &&
+                  !lightText(e.style.color)) {
                 e.classList.add('gv-redact');
               }
             });

@@ -11,8 +11,8 @@ android {
         applicationId = "com.gv.scpreader"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
 
         val showDonate = providers.gradleProperty("showDonate").getOrElse("true").toBoolean()
         buildConfigField("boolean", "SHOW_DONATE", showDonate.toString())
